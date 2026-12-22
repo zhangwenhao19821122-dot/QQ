@@ -1,4 +1,4 @@
-const ORIGIN = "https://qq.com-hk.workers.dev";
+const ORIGIN = "https://workers.dev";
 const ORIGIN_URL = new URL(ORIGIN);
 
 export async function onRequest({ request }) {
