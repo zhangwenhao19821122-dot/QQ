@@ -1,4 +1,4 @@
-const ORIGIN = "https://qq.com-hk.workers.dev";
+const ORIGIN = "https://workers.dev";
 const ORIGIN_URL = new URL(ORIGIN);
 
 export async function onRequest({ request }) {
@@ -26,7 +26,6 @@ export async function onRequest({ request }) {
   const originResponse = await fetch(proxyRequest);
   const responseHeaders = new Headers(originResponse.headers);
 
-  // 把源站返回的重定向地址改写回当前域名，避免跳回 workers.dev
   const location = responseHeaders.get("Location");
   if (location && location.startsWith(ORIGIN_URL.origin)) {
     responseHeaders.set(
@@ -35,7 +34,6 @@ export async function onRequest({ request }) {
     );
   }
 
-  // 移除可能限制嵌入或缓存实时消息的响应头
   responseHeaders.delete("Content-Security-Policy-Report-Only");
   if (incomingUrl.pathname.startsWith("/api")) {
     responseHeaders.set("Cache-Control", "no-store");
