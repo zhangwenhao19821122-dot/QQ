@@ -1,19 +1,49 @@
-已创建 [functions/[[default]].js](file:///workspace/functions/[[default]].js)，直接把这个文件放进你 EdgeOne 项目仓库就能用。
+const ORIGIN = "https://qq.com-hk.workers.dev";
+const ORIGIN_URL = new URL(ORIGIN);
 
-**下一步操作：**
+export async function onRequest({ request }) {
+  const incomingUrl = new URL(request.url);
+  const targetUrl = new URL(
+    incomingUrl.pathname + incomingUrl.search,
+    ORIGIN_URL
+  );
 
-1. 打开该文件，把第 11 行的 `ORIGIN` 改成你 Cloudflare Worker 的域名：
-   ```js
-   const ORIGIN = "https://chat.你的子域.workers.dev";
-   ```
-   > 域名在 Cloudflare 部署完成后控制台可见；能用自定义域名最好，`*.workers.dev` 在国内常被劣化。
+  const headers = new Headers(request.headers);
+  headers.set("Host", ORIGIN_URL.host);
+  headers.set("Origin", ORIGIN_URL.origin);
+  headers.set("Referer", ORIGIN_URL.origin + "/");
+  headers.set("X-Forwarded-Host", incomingUrl.host);
+  headers.set("X-Forwarded-Proto", incomingUrl.protocol.replace(":", ""));
 
-2. 把 `functions/[[default]].js` 放到你 EdgeOne 仓库的**根目录下 `functions/` 文件夹**里（保持 `functions/[[default]].js` 这个路径）。
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const proxyRequest = new Request(targetUrl.toString(), {
+    method: request.method,
+    headers,
+    body: hasBody ? request.body : undefined,
+    redirect: "manual",
+  });
 
-3. **确认仓库根目录没有 `index.html`** 等静态首页，否则静态优先会盖住反代函数。
+  const originResponse = await fetch(proxyRequest);
+  const responseHeaders = new Headers(originResponse.headers);
 
-4. 提交推送到 `main`，EdgeOne 自动部署。
+  // 把源站返回的重定向地址改写回当前域名，避免跳回 workers.dev
+  const location = responseHeaders.get("Location");
+  if (location && location.startsWith(ORIGIN_URL.origin)) {
+    responseHeaders.set(
+      "Location",
+      incomingUrl.origin + location.slice(ORIGIN_URL.origin.length)
+    );
+  }
 
-5. 打开你的 `https://chat-xxx.edgeone.dev`，用昵称 + 验证码 `1122` 登录，验证消息收发是否正常。
+  // 移除可能限制嵌入或缓存实时消息的响应头
+  responseHeaders.delete("Content-Security-Policy-Report-Only");
+  if (incomingUrl.pathname.startsWith("/api")) {
+    responseHeaders.set("Cache-Control", "no-store");
+  }
 
-如果打不开（白屏/超时），八成是**回源链路**问题——即 EdgeOne 节点访问不到你的 `workers.dev`。先在浏览器直接打开你的 Worker 域名确认她本身能访问，再回来排查。有问题把现象贴给我。
+  return new Response(originResponse.body, {
+    status: originResponse.status,
+    statusText: originResponse.statusText,
+    headers: responseHeaders,
+  });
+}
